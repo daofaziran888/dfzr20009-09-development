@@ -259,7 +259,7 @@ def test_health_check():
     assert resp.status_code == 200
     data = resp.json()
     assert data["ok"] is True
-    assert data["modules"] == 18
+    assert data["modules"] == 20
 
 
 def test_overview_returns_correct_counts():
@@ -269,7 +269,7 @@ def test_overview_returns_correct_counts():
     data = resp.json()
     assert "cards" in data
     assert "modules" in data
-    assert len(data["modules"]) == 18
+    assert len(data["modules"]) == 20
 
 
 def test_cross_module_full_chain():

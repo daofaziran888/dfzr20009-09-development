@@ -50,14 +50,14 @@
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
         <h3>登记{{ meta.entity }}</h3>
-        <label v-for="field in meta.fields" :key="field" class="create-field"><span>{{ field }}</span>
-          <select v-if="isCrossRef(field) && crossRefOptions(field).length" v-model="createValues[field]" :data-testid="`create-${field}`">
+        <label v-for="field in createFields" :key="field" class="create-field"><span>{{ field }}</span>
+          <select v-if="isCrossRef(field) && crossRefOptions(field).length" :value="createValues[field]" :data-testid="`create-${field}`" @change="onCrossRefChange(field, ($event.target as HTMLSelectElement).value)">
             <option value="">— 请选择 —</option>
             <option v-for="opt in crossRefOptions(field)" :key="opt.id" :value="opt.label">{{ opt.label }}（ID:{{ opt.id }}）</option>
           </select>
-          <input v-else v-model="createValues[field]" :data-testid="`create-${field}`" :required="meta.fields.slice(0, 3).includes(field)" />
+          <input v-else v-model="createValues[field]" :data-testid="`create-${field}`" :required="createFields.slice(0, 3).includes(field)" />
         </label>
-        <input v-if="crossRefIdFieldValue" type="hidden" v-model="createValues[crossRefIdFieldValue]" />
+        <input v-for="ref in crossRefs" :key="ref.idField" type="hidden" v-model="createValues[ref.idField]" />
         <div class="page-actions">
           <button class="btn" type="button" @click="showCreate = false">取消</button>
           <button class="btn primary" data-testid="submit-create" type="submit" :disabled="creating">{{ creating ? '提交中…' : '确认登记' }}</button>
@@ -80,6 +80,8 @@ const CROSS_REF_MAP: Record<string, { field: string; idField: string; targetModu
   apprentice:[{field:'指导师傅',idField:'lineage_id',targetModule:'lineage'},{field:'所学技艺',idField:'technique_id',targetModule:'technique'}],
   artifact:[{field:'所用技法',idField:'technique_id',targetModule:'technique'}],exhibition:[{field:'参展作品',idField:'artifact_id',targetModule:'artifact'}],
   review:[{field:'技艺类别',idField:'apprentice_id',targetModule:'apprentice'}],funding:[],training:[{field:'课程名称',idField:'funding_id',targetModule:'funding'}],
+  funding_deferral:[{field:'关联经费',idField:'funding_id',targetModule:'funding'},{field:'关联课程',idField:'training_id',targetModule:'training'}],
+  funding_request:[{field:'拨款来源',idField:'funding_id',targetModule:'funding'},{field:'培训课程',idField:'training_id',targetModule:'training'}],
   assessment:[{field:'参评学员',idField:'apprentice_id',targetModule:'apprentice'}],media:[],archive:[],exchange:[],comparison:[],
   material:[],tool_maintenance:[],publish:[{field:'成果类型',idField:'artifact_id',targetModule:'artifact'}],community:[],
 }
@@ -89,7 +91,10 @@ const CROSS_MODULE_LINKS: Record<string, { key: string; label: string }[]> = {
   apprentice:[{key:'lineage',label:'谱系脉络'},{key:'technique',label:'技艺步骤'},{key:'assessment',label:'考核评估'},{key:'review',label:'评级申报'}],
   artifact:[{key:'technique',label:'技艺步骤'},{key:'exhibition',label:'展览排期'},{key:'publish',label:'成果发布'}],
   exhibition:[{key:'artifact',label:'作品收录'}],review:[{key:'apprentice',label:'授徒记录'},{key:'assessment',label:'考核评估'}],
-  funding:[{key:'training',label:'培训课程'}],training:[{key:'funding',label:'传承经费'}],
+  funding:[{key:'training',label:'培训课程'},{key:'funding_deferral',label:'拨款延期登记'},{key:'funding_request',label:'培训领料'}],
+  funding_deferral:[{key:'funding',label:'传承经费'},{key:'training',label:'培训课程'}],
+  funding_request:[{key:'funding',label:'传承经费'},{key:'training',label:'培训课程'},{key:'funding_deferral',label:'拨款延期登记'}],
+  training:[{key:'funding',label:'传承经费'},{key:'funding_deferral',label:'拨款延期登记'},{key:'funding_request',label:'培训领料'}],
   assessment:[{key:'apprentice',label:'授徒记录'},{key:'review',label:'评级申报'}],
   media:[],archive:[],exchange:[],comparison:[],material:[{key:'tool_maintenance',label:'工具养护'}],
   tool_maintenance:[{key:'material',label:'原料采购'}],publish:[{key:'artifact',label:'作品收录'}],community:[],
@@ -109,16 +114,26 @@ const linkedStatusCache = ref<Record<string, Record<number, string>>>({})
 const crossRefs = computed(() => CROSS_REF_MAP[props.moduleKey] ?? [])
 const crossModules = computed(() => CROSS_MODULE_LINKS[props.moduleKey] ?? [])
 const linkedStatusCol = computed(() => crossRefs.value.length > 0)
+// 派生/只读字段（如延期状态、交付判断、余额）由后端计算，登记弹窗不录入。
+const createFields = computed(() => meta.fields.filter((field) => !(meta.readonlyFields ?? []).includes(field)))
 function crossRefIdField(displayField: string): string { const r = crossRefs.value.find((r) => r.field === displayField); return r?.idField ?? '' }
 function crossRefTarget(displayField: string): string { const r = crossRefs.value.find((r) => r.field === displayField); return r?.targetModule ?? '' }
 function isCrossRef(field: string): boolean { return crossRefs.value.some((r) => r.field === field) }
 function crossRefOptions(field: string): { id: number; label: string }[] { return crossRefCache.value[field] ?? [] }
+function onCrossRefChange(field: string, label: string): void {
+  const ref = crossRefs.value.find((r) => r.field === field)
+  createValues.value[field] = label
+  if (!ref) return
+  const opt = crossRefOptions(field).find((o) => o.label === label)
+  // 同时写入展示字段与关联 ID，供后端建立跨模块引用。
+  createValues.value[ref.idField] = opt ? String(opt.id) : ''
+}
 function linkedStatusText(row: EntryRow): string | null {
   for (const ref of crossRefs.value) { const sid = linkedStatusCache.value[ref.targetModule]; if (sid && row[ref.idField] !== undefined) { const rid = Number(row[ref.idField]); if (!isNaN(rid) && sid[rid]) return sid[rid] } }
   return null
 }
 function statusClass(status: string): string {
-  const m: Record<string,string> = {'已确认':'status-confirmed','已通过':'status-confirmed','待确认':'status-pending','已撤回':'status-withdrawn','草稿':'status-draft','不合格':'status-fail','未通过':'status-fail'}
+  const m: Record<string,string> = {'已确认':'status-confirmed','已通过':'status-confirmed','已办理':'status-confirmed','已恢复':'status-confirmed','待确认':'status-pending','已受理':'status-pending','已冻结':'status-frozen','待恢复':'status-frozen','已撤回':'status-withdrawn','草稿':'status-draft','不合格':'status-fail','未通过':'status-fail'}
   return m[status] ?? ''
 }
 async function fetchLinkedStatuses(moduleKey: string): Promise<Record<number, string>> {
@@ -127,16 +142,22 @@ async function fetchLinkedStatuses(moduleKey: string): Promise<Record<number, st
 async function fetchCrossRefOptions(moduleKey: string): Promise<{ id: number; label: string }[]> {
   try { const payload = await listEntries(moduleKey, {}); return payload.items.map((item: any) => ({ id: Number(item.id), label: String(item['作品名称'] ?? item['工坊名称'] ?? item['课程名称'] ?? item['工序名称'] ?? item['学员姓名'] ?? item['师承关系'] ?? item['拨款来源'] ?? `记录${item.id}`) })) } catch { return [] }
 }
-const stats = computed(() => [
-  { label: meta.metrics[0], value: total.value },
-  { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
-  { label: meta.metrics[2], value: rows.value.filter((row) => row.status === (meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length },
-])
+const stats = computed(() => {
+  // 中间态（待确认/已冻结/已受理/待恢复）计入第二张卡；终态确认类计入第三张卡。
+  const pendingStates = ['待确认', '已冻结', '已受理', '待恢复']
+  const doneStates = ['已确认', '已办理', '已恢复']
+  const pendingSet = new Set(meta.statuses.filter((s) => pendingStates.includes(s)))
+  const doneSet = new Set(meta.statuses.filter((s) => doneStates.includes(s)))
+  return [
+    { label: meta.metrics[0], value: total.value },
+    { label: meta.metrics[1], value: rows.value.filter((row) => pendingSet.has(String(row.status))).length },
+    { label: meta.metrics[2], value: rows.value.filter((row) => doneSet.has(String(row.status))).length },
+  ]
+})
 const statusSummary = computed(() => meta.statuses.map((status) => ({ status, count: rows.value.filter((row) => String(row.status) === status).length })))
-const crossRefIdFieldValue = computed(() => { const r = crossRefs.value[0]; return r?.idField ?? '' })
 function resetFilters() { filters.value = {}; void reload() }
 async function exportRows() { errorMessage.value = ''; try { await downloadEntries(meta.key, filters.value) } catch (error) { errorMessage.value = error instanceof Error ? error.message : '导出失败' } }
-function openCreate() { createValues.value = Object.fromEntries(meta.fields.map((field) => [field, ''])); errorMessage.value = ''; showCreate.value = true }
+function openCreate() { createValues.value = Object.fromEntries(createFields.value.map((field) => [field, ''])); errorMessage.value = ''; showCreate.value = true }
 async function submitCreate() { creating.value = true; errorMessage.value = ''; try { const result = await createEntry(meta.key, createValues.value); if (!result.ok) throw new Error(result.message); showCreate.value = false; await reload() } catch (error) { errorMessage.value = error instanceof Error ? error.message : '登记失败' } finally { creating.value = false } }
 async function runAction(action: string, row: EntryRow) { errorMessage.value = ''; try { const result = await applyAction(meta.key, Number(row.id), action); if (!result.ok) throw new Error(result.message); await reload() } catch (error) { errorMessage.value = error instanceof Error ? error.message : '操作失败' } }
 let requestNumber = 0
@@ -162,5 +183,6 @@ onMounted(reload)
 .status-withdrawn{background:#fce4ec;color:#c62828}
 .status-draft{background:#e3f2fd;color:#1565c0}
 .status-fail{background:#ffebee;color:#b71c1c}
+.status-frozen{background:#ede7f6;color:#5e35b1}
 .no-link-status{color:var(--color-text-disabled,#ccc)}
 </style>

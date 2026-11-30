@@ -291,6 +291,8 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "FUND-0001", "负责人": "李宗仁",
             "生效版本": "v1.0", "备注说明": "关联培训课程TRAI-0001",
             "is_verified": True,
+            "frozen": False, "frozen_batch": None,
+            "used_amount": 50.0, "balance_amount": 0.0,
         },
         {
             "id": 2, "status": "已确认", "pending": False, "abnormal": False,
@@ -299,6 +301,8 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "FUND-0002", "负责人": "张绣娘",
             "生效版本": "v1.0", "备注说明": "关联培训课程TRAI-0002",
             "is_verified": True,
+            "frozen": False, "frozen_batch": None,
+            "used_amount": 30.0, "balance_amount": 0.0,
         },
         {
             "id": 3, "status": "已确认", "pending": False, "abnormal": False,
@@ -307,6 +311,8 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "FUND-0003", "负责人": "赵陶人",
             "生效版本": "v1.0", "备注说明": "关联培训课程TRAI-0003",
             "is_verified": True,
+            "frozen": False, "frozen_batch": None,
+            "used_amount": 15.0, "balance_amount": 0.0,
         },
         {
             "id": 4, "status": "待确认", "pending": True, "abnormal": False,
@@ -315,6 +321,8 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "FUND-0004", "负责人": "林漆匠",
             "生效版本": "v1.0", "备注说明": "待核销经费",
             "is_verified": False,
+            "frozen": False, "frozen_batch": None,
+            "used_amount": 0.0, "balance_amount": 20.0,
         },
         {
             "id": 5, "status": "草稿", "pending": True, "abnormal": False,
@@ -323,6 +331,21 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "FUND-0005", "负责人": "周主任",
             "生效版本": "v1.0", "备注说明": "草稿经费",
             "is_verified": False,
+            "frozen": False, "frozen_batch": None,
+            "used_amount": 0.0, "balance_amount": 8.0,
+        },
+        {
+            # 延期场景主经费：到账延迟导致财务做延期登记，冻结新开班与新用款。
+            "id": 6, "status": "已确认", "pending": False, "abnormal": False,
+            "拨款来源": "非遗传承专项（延期批次）", "金额": 1000.0,
+            "用途说明": "青花传承进阶培训材料费", "审核日期": "2025-09-12",
+            "登记编号": "FUND-0006", "负责人": "王师傅",
+            "生效版本": "v1.0",
+            "备注说明": "到账延迟，待办理拨款延期登记；关联培训TRAI-0006",
+            "is_verified": True,
+            "frozen": False, "frozen_batch": None,
+            # 已发生的旧支出 400 元不随延期退回余额，仍可回查旧来源。
+            "used_amount": 400.0, "balance_amount": 600.0,
         },
     ],
     "training": [
@@ -365,6 +388,19 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "登记编号": "TRAI-0005", "负责人": "刘主任",
             "生效版本": "v1.0", "备注说明": "草稿课程",
             "funding_id": None,
+        },
+        {
+            # 未开课培训：经费 FUND-0006 到账延迟进入延期，恢复后沿用原课程身份与原用途。
+            "id": 6, "status": "待确认", "pending": True, "abnormal": False,
+            "课程名称": "青花传承进阶班", "授课师傅": "李宗仁",
+            "学时安排": "40学时", "招收人数": "12",
+            "登记编号": "TRAI-0006", "负责人": "王师傅",
+            "生效版本": "v1.0",
+            "备注说明": "经费到账延迟待恢复；原400元旧支出可回查",
+            "funding_id": 6,
+            "original_funding_id": 6,
+            "purpose": "青花传承进阶培训材料费",
+            "deferral_id": None,
         },
     ],
     "assessment": [
@@ -707,6 +743,57 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
             "举办日期": "2025-08-01", "参与人数": "20",
             "登记编号": "COMM-0005", "负责人": "刘主任",
             "生效版本": "v1.0", "备注说明": "草稿活动",
+        },
+    ],
+    # 拨款延期登记：登记延期批次（冻结）与恢复凭据（恢复），凭据有批次边界。
+    "funding_deferral": [
+        {
+            # 历史已结束批次：用于演示“前一次恢复不能让本次冻结失效”的批次边界。
+            "id": 1, "status": "已恢复", "pending": False, "abnormal": False,
+            "登记编号": "DEFER-0001", "延期原因": "上年度拨款到账延迟",
+            "批次号": "BATCH-2025-01", "登记日期": "2025-03-02",
+            "恢复日期": "2025-04-10", "负责人": "王师傅",
+            "生效版本": "v1.0", "备注说明": "历史延期批次，已恢复归档",
+            "funding_id": 6, "training_id": 6,
+        },
+    ],
+    # 经费申领（培训领料凭据）：受理/办理领料受经费冻结状态约束。
+    "funding_request": [
+        {
+            # 第一笔 300 元申领：延期登记前经费端已经受理，材料仍在库房，可继续交付。
+            "id": 1, "status": "已受理", "pending": True, "abnormal": False,
+            "登记编号": "REQ-0001", "申领金额": 300.0, "申领用途": "青花进阶班青料采购",
+            "申领日期": "2025-10-08", "培训课程": "青花传承进阶班",
+            "领料人": "王师傅", "生效版本": "v1.0",
+            "备注说明": "延期登记前已受理，材料在库房待发",
+            "funding_id": 6, "training_id": 6,
+            "accepted": True, "delivered": False,
+            "accepted_batch": None, "delivered_batch": None,
+            "source_funding_id": 6,
+        },
+        {
+            # 第二笔 200 元申领：延期冻结后才发来，尚未受理，须等恢复后走原审批。
+            "id": 2, "status": "草稿", "pending": True, "abnormal": False,
+            "登记编号": "REQ-0002", "申领金额": 200.0, "申领用途": "青花进阶班勾线笔采购",
+            "申领日期": "2025-10-20", "培训课程": "青花传承进阶班",
+            "领料人": "王师傅", "生效版本": "v1.0",
+            "备注说明": "冻结期间提交，尚未受理，等恢复凭据后办理",
+            "funding_id": 6, "training_id": 6,
+            "accepted": False, "delivered": False,
+            "accepted_batch": None, "delivered_batch": None,
+            "source_funding_id": 6,
+        },
+        {
+            # 已核销的 400 元旧付款：恢复后仍要能追到旧来源。
+            "id": 3, "status": "已办理", "pending": False, "abnormal": False,
+            "登记编号": "REQ-0003", "申领金额": 400.0, "申领用途": "青花进阶班先期泥料采购",
+            "申领日期": "2025-08-15", "培训课程": "青花传承进阶班",
+            "领料人": "王师傅", "生效版本": "v1.0",
+            "备注说明": "延期前已核销的旧付款，旧来源 FUND-0006 可回查",
+            "funding_id": 6, "training_id": 6,
+            "accepted": True, "delivered": True,
+            "accepted_batch": None, "delivered_batch": None,
+            "source_funding_id": 6,
         },
     ],
 }

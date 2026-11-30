@@ -18,5 +18,6 @@
 </template>
 
 <script setup lang="ts">
-const navItems = [{ label: "运营概览", path: "/" }, { label: "工坊名录", path: "/workshop" }, { label: "谱系脉络", path: "/lineage" }, { label: "技艺步骤", path: "/technique" }, { label: "授徒记录", path: "/apprentice" }, { label: "作品收录", path: "/artifact" }, { label: "展览排期", path: "/exhibition" }, { label: "评级申报", path: "/review" }, { label: "传承经费", path: "/funding" }, { label: "培训课程", path: "/training" }, { label: "考核评估", path: "/assessment" }, { label: "媒体报道", path: "/media" }, { label: "档案归档", path: "/archive" }, { label: "交流访问", path: "/exchange" }, { label: "技艺对比", path: "/comparison" }, { label: "原料采购", path: "/material" }, { label: "工具养护", path: "/tool_maintenance" }, { label: "成果发布", path: "/publish" }, { label: "社区推广", path: "/community" }]
+import { MODULES } from '@/data/modules'
+const navItems = [{ label: "运营概览", path: "/" }, ...MODULES.map((item) => ({ label: item.name, path: `/${item.key}` }))]
 </script>
